@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -56,8 +57,17 @@ def get(path, **params):
     params["key"] = KEY
     params["comment"] = "xanticker"
     url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(url, timeout=30) as r:
-        body = json.load(r)
+    # Cloudflare in front of api.torn.com rejects Python's default "Python-urllib/x.y" agent.
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "xanax-ticker/1.0 (personal Torn profile counter)",
+        "Accept": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = json.load(r)
+    except urllib.error.HTTPError as e:
+        detail = e.read(300).decode("utf-8", "replace")  # Cloudflare puts its error code here
+        raise RuntimeError(f"HTTP {e.code} from {API}/{path}: {detail}") from None
     if "error" in body:
         raise RuntimeError(f"Torn API error {body['error'].get('code')}: {body['error'].get('error')}")
     return body
