@@ -1,0 +1,46 @@
+name: Xanax ticker
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 min (UTC); GitHub often runs these late
+  workflow_dispatch:          # "Run workflow" button for manual runs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ticker
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install pillow
+
+      - name: Update count and image
+        run: python ticker.py --once
+        env:
+          TORN_KEY: ${{ secrets.TORN_KEY }}
+          DATA_DIR: docs
+          XANAX_OFFSET: ${{ vars.XANAX_OFFSET || '0' }}
+
+      - name: Commit only if the image changed
+        run: |
+          if git ls-files --error-unmatch docs/xanax.png >/dev/null 2>&1 \
+             && git diff --quiet -- docs/xanax.png; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/xanax.png docs/state.json
+          git commit -m "ticker: update"
+          git push
